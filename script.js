@@ -33,8 +33,60 @@
     soundEnabled: true,
     stars: [],
     floatingObjects: [],
-    menuLanterns: []
+    menuLanterns: [],
+    choirs: []
   };
+
+  function evaluateChoirPosition(choir) {
+    const t = 0.5 + 0.5 * Math.sin(choir.phase);
+    const x = choir.startX + (choir.endX - choir.startX) * t;
+    const y = choir.startY + (choir.endY - choir.startY) * t;
+    const arcLift = choir.arcAmp ? Math.sin(t * Math.PI) * choir.arcAmp : 0;
+    choir.x = x;
+    choir.y = y + arcLift;
+  }
+
+  function drawChoirTrack(choir) {
+    ctx.save();
+    ctx.strokeStyle = choir.color + "44";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    if (choir.arcAmp) {
+      const midX = (choir.startX + choir.endX) / 2;
+      const midY = (choir.startY + choir.endY) / 2 + choir.arcAmp * 2;
+      ctx.moveTo(choir.startX, choir.startY);
+      ctx.quadraticCurveTo(midX, midY, choir.endX, choir.endY);
+    } else {
+      ctx.moveTo(choir.startX, choir.startY);
+      ctx.lineTo(choir.endX, choir.endY);
+    }
+    ctx.stroke();
+
+    // Endpoint anchors
+    for (const pt of [
+      { x: choir.startX, y: choir.startY },
+      { x: choir.endX, y: choir.endY }
+    ]) {
+      ctx.fillStyle = choir.color + "88";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sweet-spot harmonic notch on track
+    if (typeof choir.sweetT === "number") {
+      const sx = choir.startX + (choir.endX - choir.startX) * choir.sweetT;
+      const sy = choir.startY + (choir.endY - choir.startY) * choir.sweetT +
+        (choir.arcAmp ? Math.sin(choir.sweetT * Math.PI) * choir.arcAmp : 0);
+      ctx.strokeStyle = "rgba(255, 230, 148, 0.55)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   function initStars() {
     state.stars = [];
@@ -336,6 +388,12 @@
 
   function update(dt) {
     state.time += dt;
+    if (state.screen === "playing") {
+      for (const choir of state.choirs) {
+        choir.phase += choir.angularSpeed * dt;
+        evaluateChoirPosition(choir);
+      }
+    }
   }
 
   function render() {
@@ -344,6 +402,20 @@
     drawSanctuaryRoom(state.time);
     if (state.screen === "menu") {
       drawMenuLanterns(state.time);
+    } else if (state.screen === "playing" || state.screen === "paused" || state.screen === "win" || state.screen === "lose") {
+      for (const choir of state.choirs) {
+        drawChoirTrack(choir);
+        drawOrnateLantern({
+          x: choir.x,
+          y: choir.y,
+          radius: 23,
+          color: choir.color,
+          lit: true,
+          frozen: choir.frozen,
+          selected: choir.id === state.selectedChoirId,
+          label: choir.shortName
+        });
+      }
     }
   }
 
