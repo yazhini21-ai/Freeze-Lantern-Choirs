@@ -131,6 +131,31 @@
     return true;
   }
 
+  function unfreezeChoir(choir) {
+    if (!choir || !choir.frozen) return false;
+    choir.frozen = false;
+    choir.unfreezeStamp = state.time;
+    return true;
+  }
+
+  function unfreezeAllChoirs() {
+    for (const choir of state.choirs) {
+      unfreezeChoir(choir);
+    }
+  }
+
+  function toggleFreezeChoir(choir) {
+    if (!choir || state.screen !== "playing") return false;
+    if (choir.frozen) {
+      return unfreezeChoir(choir);
+    }
+    return freezeChoir(choir);
+  }
+
+  function toggleFreezeSelected() {
+    return toggleFreezeChoir(getSelectedChoir());
+  }
+
   function drawChoirTrack(choir) {
     const isSelected = choir.id === state.selectedChoirId;
     ctx.save();
