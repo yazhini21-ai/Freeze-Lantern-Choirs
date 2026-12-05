@@ -216,7 +216,8 @@
     beams: new Map(),
     selectedChoirId: null,
     harmonyHoldTimer: 0,
-    winTriggered: false
+    winTriggered: false,
+    keysDown: new Set()
   };
 
   function createChoirSystem(cfg) {
@@ -390,6 +391,76 @@
     dom.gameHud.classList.remove("hidden");
     dom.controlDeck.classList.remove("hidden");
     resizeCanvas();
+  }
+
+  function clearInputState() {
+    state.keysDown.clear();
+  }
+
+  function restartCurrentLevel() {
+    clearInputState();
+    startLevel(state.currentLevelIndex);
+  }
+
+  function togglePause() {
+    clearInputState();
+    if (state.screen === "playing") {
+      state.screen = "paused";
+      document.getElementById("pause-screen")?.classList.remove("hidden");
+    } else if (state.screen === "paused") {
+      state.screen = "playing";
+      document.getElementById("pause-screen")?.classList.add("hidden");
+    }
+  }
+
+  function bindKeyboardControls() {
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && state.screen === "playing") {
+        e.preventDefault();
+      }
+      if (e.repeat) return;
+      state.keysDown.add(e.code);
+
+      if (e.code === "Escape") {
+        if (state.screen === "menu") {
+          dom.howtoModal.classList.add("hidden");
+          dom.levelsModal.classList.add("hidden");
+        } else if (state.screen === "playing" || state.screen === "paused") {
+          togglePause();
+        }
+        return;
+      }
+
+      if (e.key && e.key.toLowerCase() === "r" && state.screen !== "menu") {
+        e.preventDefault();
+        restartCurrentLevel();
+        return;
+      }
+
+      if (state.screen !== "playing") return;
+
+      if (e.code === "ArrowLeft" || e.code === "ArrowUp") {
+        e.preventDefault();
+        cycleSelectedChoir(-1);
+      } else if (e.code === "ArrowRight" || e.code === "ArrowDown") {
+        e.preventDefault();
+        cycleSelectedChoir(1);
+      } else if (e.code === "Space") {
+        if (document.activeElement && document.activeElement !== document.body) {
+          document.activeElement.blur();
+        }
+        toggleFreezeSelected();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      state.keysDown.delete(e.code);
+    });
+
+    window.addEventListener("blur", clearInputState);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearInputState();
+    });
   }
 
   function updateTutorialBanner() {
@@ -1280,6 +1351,7 @@
     initFloatingObjects();
     initMenuLanterns();
     bindMenuEvents();
+    bindKeyboardControls();
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     requestAnimationFrame(gameLoop);
