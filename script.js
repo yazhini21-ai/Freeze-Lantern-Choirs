@@ -148,7 +148,8 @@
     choirSelectors: document.getElementById("choir-selectors"),
     btnFreezeToggle: document.getElementById("btn-freeze-toggle"),
     freezeBtnIcon: document.getElementById("freeze-btn-icon"),
-    freezeBtnLabel: document.getElementById("freeze-btn-label")
+    freezeBtnLabel: document.getElementById("freeze-btn-label"),
+    transitionOverlay: document.getElementById("transition-overlay")
   };
 
   const LEVELS = [
@@ -317,10 +318,13 @@
     choirs: [],
     targets: [],
     blockers: [],
+    particles: [],
+    shockwaves: [],
     beams: new Map(),
     selectedChoirId: null,
     harmonyHoldTimer: 0,
     winTriggered: false,
+    toastTimer: 0,
     keysDown: new Set()
   };
 
@@ -381,6 +385,127 @@
     return state.choirs.find((c) => c.id === state.selectedChoirId) || null;
   }
 
+  function spawnParticles(x, y, color, count = 16, kind = "spark") {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = kind === "frost" ? 35 + Math.random() * 75 : 40 + Math.random() * 110;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (kind === "gold" ? 24 : 0),
+        life: 0.55 + Math.random() * 0.45,
+        maxLife: 1.0,
+        radius: 2 + Math.random() * 3,
+        color,
+        kind
+      });
+    }
+  }
+
+  function spawnShockwave(x, y, color, maxRadius = 72) {
+    state.shockwaves.push({
+      x,
+      y,
+      color,
+      radius: 14,
+      maxRadius,
+      life: 0.48,
+      maxLife: 0.48
+    });
+  }
+
+  function showFeedbackToast(text) {
+    if (!dom.feedbackToast) return;
+    dom.feedbackToast.textContent = text;
+    dom.feedbackToast.classList.remove("hidden");
+    state.toastTimer = 2.0;
+  }
+
+  function updateParticles(dt) {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+      const sw = state.shockwaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        state.shockwaves.splice(i, 1);
+      }
+    }
+    if (state.toastTimer > 0) {
+      state.toastTimer -= dt;
+      if (state.toastTimer <= 0 && dom.feedbackToast) {
+        dom.feedbackToast.classList.add("hidden");
+      }
+    }
+    // Gentle rising golden embers from lit targets
+    for (const target of state.targets) {
+      if (target.lit && Math.random() < 0.25) {
+        state.particles.push({
+          x: target.x + (Math.random() - 0.5) * 24,
+          y: target.y + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -22 - Math.random() * 28,
+          life: 0.7,
+          maxLife: 0.7,
+          radius: 1.8 + Math.random() * 2,
+          color: "#ffe694",
+          kind: "gold"
+        });
+      }
+    }
+  }
+
+  function drawParticles() {
+    for (const sw of state.shockwaves) {
+      const progress = 1 - sw.life / sw.maxLife;
+      const r = sw.radius + (sw.maxRadius - sw.radius) * progress;
+      ctx.save();
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const p of state.particles) {
+      const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      if (p.kind === "frost") {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(state.time * 4);
+        ctx.fillRect(-p.radius, -1, p.radius * 2, 2);
+        ctx.fillRect(-1, -p.radius, 2, p.radius * 2);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function triggerLevelTransition() {
+    if (!dom.transitionOverlay) return;
+    dom.transitionOverlay.classList.add("active");
+    window.setTimeout(() => {
+      dom.transitionOverlay.classList.remove("active");
+    }, 260);
+  }
+
   function loadLevel(levelIndex) {
     const def = LEVELS[levelIndex] || LEVELS[0];
     state.currentLevelIndex = def.id;
@@ -392,6 +517,10 @@
     state.freezeCount = 0;
     state.harmonyHoldTimer = 0;
     state.winTriggered = false;
+    state.particles = [];
+    state.shockwaves = [];
+    state.toastTimer = 0;
+    dom.feedbackToast?.classList.add("hidden");
     state.tutorial = { selectedOnce: false, frozeOnce: false, litOnce: false };
 
     state.choirs = def.choirs.map((c) => createChoirSystem(c));
@@ -486,6 +615,7 @@
   }
 
   function startLevel(levelIndex) {
+    triggerLevelTransition();
     loadLevel(levelIndex);
     state.screen = "playing";
     dom.app.classList.remove("menu-active");
@@ -733,6 +863,8 @@
     state.freezeCount++;
     state.tutorial.frozeOnce = true;
     SoundEngine.playFreeze();
+    spawnParticles(choir.x, choir.y, "#a5f3fc", 18, "frost");
+    spawnShockwave(choir.x, choir.y, "#7dd3fc", 68);
     updateTutorialBanner();
     updateEnergyHud();
     return true;
@@ -779,7 +911,10 @@
     if (!choir || !choir.frozen) return false;
     choir.frozen = false;
     choir.unfreezeStamp = state.time;
-    if (!silent) SoundEngine.playUnfreeze();
+    if (!silent) {
+      SoundEngine.playUnfreeze();
+      spawnParticles(choir.x, choir.y, choir.color, 12, "spark");
+    }
     return true;
   }
 
@@ -954,6 +1089,9 @@
   function onTargetActivated(target) {
     const litCount = state.targets.filter((t) => t.lit).length;
     SoundEngine.playLanternLit(Math.max(0, litCount - 1));
+    spawnParticles(target.x, target.y, "#ffe694", 22, "gold");
+    spawnShockwave(target.x, target.y, "#f5c34b", 82);
+    showFeedbackToast(`✦ ${target.label} Illuminated!`);
   }
 
   function drawChoirBeam(choir, beam) {
@@ -984,6 +1122,21 @@
     ctx.moveTo(beam.startX, beam.startY);
     ctx.lineTo(beam.endX, beam.endY);
     ctx.stroke();
+
+    // Animated traveling light pulses along the beam
+    const pulseSpacing = 90;
+    const speed = choir.frozen ? 75 : 155;
+    const offset = (state.time * speed) % pulseSpacing;
+    for (let d = offset; d < beam.length; d += pulseSpacing) {
+      const px = beam.startX + beam.dirX * d;
+      const py = beam.startY + beam.dirY * d;
+      ctx.fillStyle = "#fff9d6";
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
     // Impact spark when stopped by a moving shadow blocker
     if (beam.hitBlocker) {
@@ -1447,8 +1600,11 @@
       updateBlockers(dt);
       evaluateTargets(dt);
       updateEnergy(dt);
+      updateParticles(dt);
       updateHud();
       updateTutorialBanner();
+    } else if (state.screen === "win" || state.screen === "lose") {
+      updateParticles(dt);
     }
   }
 
@@ -1483,6 +1639,7 @@
           label: choir.shortName
         });
       }
+      drawParticles();
     }
   }
 
