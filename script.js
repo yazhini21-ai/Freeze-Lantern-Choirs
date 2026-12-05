@@ -282,7 +282,17 @@
       lit: false,
       pulseTimer: 0
     }));
-    state.blockers = (def.blockers || []).map((b) => ({ ...b }));
+    state.blockers = (def.blockers || []).map((b) => {
+      const blocker = {
+        ...b,
+        phase: b.initialPhase || 0,
+        angularSpeed: (Math.PI * 2) / (b.period || 5),
+        x: b.startX,
+        y: b.startY
+      };
+      evaluateBlockerPosition(blocker);
+      return blocker;
+    });
     state.selectedChoirId = state.choirs[0] ? state.choirs[0].id : null;
     evaluateTargets(0);
     updateEnergyHud();
@@ -478,21 +488,84 @@
     return Math.max(0, minT);
   }
 
+  function evaluateBlockerPosition(blocker) {
+    const t = 0.5 + 0.5 * Math.sin(blocker.phase);
+    blocker.x = blocker.startX + (blocker.endX - blocker.startX) * t;
+    blocker.y = blocker.startY + (blocker.endY - blocker.startY) * t;
+  }
+
+  function updateBlockers(dt) {
+    for (const blocker of state.blockers) {
+      blocker.phase += blocker.angularSpeed * dt;
+      evaluateBlockerPosition(blocker);
+    }
+  }
+
+  function intersectRayAABB(ox, oy, dx, dy, minX, minY, maxX, maxY) {
+    let tmin = 0;
+    let tmax = Infinity;
+
+    if (Math.abs(dx) < 1e-8) {
+      if (ox < minX || ox > maxX) return Infinity;
+    } else {
+      const invD = 1 / dx;
+      let t1 = (minX - ox) * invD;
+      let t2 = (maxX - ox) * invD;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return Infinity;
+    }
+
+    if (Math.abs(dy) < 1e-8) {
+      if (oy < minY || oy > maxY) return Infinity;
+    } else {
+      const invD = 1 / dy;
+      let t1 = (minY - oy) * invD;
+      let t2 = (maxY - oy) * invD;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return Infinity;
+    }
+
+    return tmin >= 0 && tmin < Infinity ? tmin : Infinity;
+  }
+
   function computeChoirBeam(choir) {
     const len = Math.hypot(choir.beamDir.x, choir.beamDir.y) || 1;
     const dx = choir.beamDir.x / len;
     const dy = choir.beamDir.y / len;
-    const maxLen = computeRoomRayLength(choir.x, choir.y, dx, dy);
+    let minLen = computeRoomRayLength(choir.x, choir.y, dx, dy);
+    let hitBlocker = false;
+
+    for (const b of state.blockers) {
+      const hitT = intersectRayAABB(
+        choir.x,
+        choir.y,
+        dx,
+        dy,
+        b.x - b.width / 2,
+        b.y - b.height / 2,
+        b.x + b.width / 2,
+        b.y + b.height / 2
+      );
+      if (hitT < minLen) {
+        minLen = hitT;
+        hitBlocker = true;
+      }
+    }
+
     return {
       choirId: choir.id,
       startX: choir.x,
       startY: choir.y,
-      endX: choir.x + dx * maxLen,
-      endY: choir.y + dy * maxLen,
+      endX: choir.x + dx * minLen,
+      endY: choir.y + dy * minLen,
       dirX: dx,
       dirY: dy,
-      length: maxLen,
-      hitBlocker: false
+      length: minLen,
+      hitBlocker
     };
   }
 
@@ -578,6 +651,57 @@
     ctx.lineTo(beam.endX, beam.endY);
     ctx.stroke();
 
+    // Impact spark when stopped by a moving shadow blocker
+    if (beam.hitBlocker) {
+      const flare = ctx.createRadialGradient(beam.endX, beam.endY, 1, beam.endX, beam.endY, 18);
+      flare.addColorStop(0, "#ffffff");
+      flare.addColorStop(0.45, choir.color + "cc");
+      flare.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(beam.endX, beam.endY, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawBlocker(blocker) {
+    ctx.save();
+    // Subtle track guide for blocker
+    ctx.strokeStyle = "rgba(244, 63, 94, 0.22)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 6]);
+    ctx.beginPath();
+    ctx.moveTo(blocker.startX, blocker.startY);
+    ctx.lineTo(blocker.endX, blocker.endY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const x = blocker.x - blocker.width / 2;
+    const y = blocker.y - blocker.height / 2;
+    const grad = ctx.createLinearGradient(x, y, x + blocker.width, y + blocker.height);
+    grad.addColorStop(0, "#1e1638");
+    grad.addColorStop(0.5, "#331e54");
+    grad.addColorStop(1, "#160f2b");
+
+    ctx.shadowColor = "rgba(244, 63, 94, 0.45)";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = "#fb7185";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, blocker.width, blocker.height, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner rune line
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(253, 164, 175, 0.45)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + 4, blocker.width - 8, blocker.height - 8, 5);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -986,6 +1110,7 @@
     if (state.screen === "playing") {
       state.levelElapsed += dt;
       updateChoirs(dt);
+      updateBlockers(dt);
       evaluateTargets(dt);
       updateEnergy(dt);
       updateTutorialBanner();
@@ -1004,6 +1129,9 @@
       }
       for (const choir of state.choirs) {
         drawChoirBeam(choir, state.beams.get(choir.id));
+      }
+      for (const blocker of state.blockers) {
+        drawBlocker(blocker);
       }
       for (const target of state.targets) {
         drawTargetLantern(target);
