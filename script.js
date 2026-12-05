@@ -1436,6 +1436,25 @@
   }
 
   function resizeCanvas() {
+    const frame = document.getElementById("canvas-frame");
+    const stage = frame ? frame.parentElement : null;
+    if (frame && stage) {
+      const availW = stage.clientWidth;
+      const availH = stage.clientHeight;
+      if (availW > 0 && availH > 0) {
+        const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
+        let targetW = availW;
+        let targetH = targetW / aspect;
+        if (targetH > availH) {
+          targetH = availH;
+          targetW = targetH * aspect;
+        }
+        frame.style.width = `${Math.floor(targetW)}px`;
+        frame.style.height = `${Math.floor(targetH)}px`;
+        frame.style.maxWidth = "none";
+      }
+    }
+
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
