@@ -388,3 +388,61 @@ body {
   padding-top: 6px;
   border-top: 1px solid rgba(154, 186, 255, 0.14);
 }
+
+/* ==========================================================================
+   Tutorial Banner & Feedback Toast
+   ========================================================================== */
+
+.tutorial-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(760px, calc(100% - 28px));
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(8, 16, 40, 0.86);
+  border: 1px solid rgba(245, 195, 75, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.tutorial-badge {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: rgba(245, 195, 75, 0.22);
+  color: var(--gold-bright);
+}
+
+.tutorial-text {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #e9f1ff;
+  line-height: 1.35;
+}
+
+.feedback-toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(14, 29, 68, 0.9);
+  border: 1px solid rgba(165, 243, 252, 0.45);
+  color: var(--gold-bright);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: fadeScreenIn 0.2s ease-out;
+}

@@ -22,11 +22,82 @@
     btnMenuSound: document.getElementById("btn-menu-sound"),
     menuSoundState: document.getElementById("menu-sound-state"),
     btnHowtoClose: document.getElementById("btn-howto-close"),
-    btnLevelsClose: document.getElementById("btn-levels-close")
+    btnLevelsClose: document.getElementById("btn-levels-close"),
+    tutorialBanner: document.getElementById("tutorial-banner"),
+    tutorialBadge: document.getElementById("tutorial-step-badge"),
+    tutorialText: document.getElementById("tutorial-text"),
+    feedbackToast: document.getElementById("feedback-toast"),
+    gameHud: document.getElementById("game-hud"),
+    controlDeck: document.getElementById("control-deck")
   };
+
+  const LEVELS = [
+    {
+      id: 0,
+      number: 1,
+      name: "Learn the Rhythm",
+      subtitle: "Two gentle choirs, unlimited freeze energy.",
+      unlimitedEnergy: true,
+      maxEnergy: Infinity,
+      freezeCost: 0,
+      drainPerSec: 0,
+      winHoldTime: 0.25,
+      winMessage: "You harmonized your first Lantern Choir! Ready for the Chorus Challenge?",
+      choirs: [
+        {
+          id: "c1",
+          name: "Choir I · Azure",
+          shortName: "Azure",
+          color: "#64d2ff",
+          startX: 280,
+          startY: 105,
+          endX: 980,
+          endY: 105,
+          sweetT: 0.5,
+          period: 4.6,
+          initialPhase: -0.9,
+          rhythmCurve: "harmonic",
+          beamDir: { x: 0, y: 1 }
+        },
+        {
+          id: "c2",
+          name: "Choir II · Violet",
+          shortName: "Violet",
+          color: "#c084fc",
+          startX: 145,
+          startY: 185,
+          endX: 145,
+          endY: 585,
+          sweetT: 0.5,
+          period: 6.1,
+          initialPhase: 1.2,
+          rhythmCurve: "pendulum",
+          beamDir: { x: 1, y: 0 }
+        }
+      ],
+      targets: [
+        { id: "t1", x: 630, y: 235, radius: 24, requiredChoirIds: ["c1"], tolerance: 34, label: "Azure Shrine" },
+        { id: "t2", x: 920, y: 385, radius: 24, requiredChoirIds: ["c2"], tolerance: 34, label: "Violet Shrine" },
+        { id: "t3", x: 630, y: 385, radius: 30, requiredChoirIds: ["c1", "c2"], tolerance: 34, label: "Chorus Heart" }
+      ],
+      blockers: []
+    }
+  ];
 
   const state = {
     screen: "menu", // "menu" | "playing" | "paused" | "win" | "lose"
+    currentLevelIndex: 0,
+    levelElapsed: 0,
+    score: 0,
+    freezeEnergy: Infinity,
+    maxEnergy: Infinity,
+    unlimitedEnergy: true,
+    freezeCount: 0,
+    tutorial: {
+      selectedOnce: false,
+      frozeOnce: false,
+      litOnce: false
+    },
     time: 0,
     lastFrame: 0,
     dpr: 1,
@@ -100,10 +171,78 @@
     return state.choirs.find((c) => c.id === state.selectedChoirId) || null;
   }
 
+  function loadLevel(levelIndex) {
+    const def = LEVELS[levelIndex] || LEVELS[0];
+    state.currentLevelIndex = def.id;
+    state.levelElapsed = 0;
+    state.score = 0;
+    state.unlimitedEnergy = !!def.unlimitedEnergy;
+    state.maxEnergy = def.maxEnergy;
+    state.freezeEnergy = def.maxEnergy;
+    state.freezeCount = 0;
+    state.harmonyHoldTimer = 0;
+    state.winTriggered = false;
+    state.tutorial = { selectedOnce: false, frozeOnce: false, litOnce: false };
+
+    state.choirs = def.choirs.map((c) => createChoirSystem(c));
+    state.targets = def.targets.map((t) => ({
+      ...t,
+      lit: false,
+      pulseTimer: 0
+    }));
+    state.blockers = (def.blockers || []).map((b) => ({ ...b }));
+    state.selectedChoirId = state.choirs[0] ? state.choirs[0].id : null;
+    evaluateTargets(0);
+    updateTutorialBanner();
+  }
+
+  function startLevel(levelIndex) {
+    loadLevel(levelIndex);
+    state.screen = "playing";
+    dom.app.classList.remove("menu-active");
+    dom.startScreen.classList.add("hidden");
+    dom.howtoModal.classList.add("hidden");
+    dom.levelsModal.classList.add("hidden");
+    dom.gameHud.classList.remove("hidden");
+    dom.controlDeck.classList.remove("hidden");
+    resizeCanvas();
+  }
+
+  function updateTutorialBanner() {
+    if (state.currentLevelIndex !== 0 || state.screen !== "playing") {
+      dom.tutorialBanner.classList.add("hidden");
+      return;
+    }
+    dom.tutorialBanner.classList.remove("hidden");
+    const frozenAny = state.choirs.some((c) => c.frozen);
+    const litCount = state.targets.filter((t) => t.lit).length;
+
+    if (!state.tutorial.frozeOnce && !frozenAny) {
+      if (!state.tutorial.selectedOnce) {
+        dom.tutorialBadge.textContent = "STEP 1 / 3";
+        dom.tutorialText.textContent =
+          "Click a Choir lantern (or press ← / →) to choose a Choir. Watch Azure's beam sweep across the Azure Shrine.";
+      } else {
+        dom.tutorialBadge.textContent = "STEP 2 / 3";
+        dom.tutorialText.textContent =
+          "Wait for Azure's beam to align with the Azure Shrine, then press SPACE (or click FREEZE) to lock it in place!";
+      }
+    } else if (litCount < state.targets.length) {
+      dom.tutorialBadge.textContent = "STEP 3 / 3";
+      dom.tutorialText.textContent =
+        "The other Choir keeps moving! Wait for Violet's horizontal beam to cross the Chorus Heart — or freeze it on target too!";
+    } else {
+      dom.tutorialBadge.textContent = "HARMONY";
+      dom.tutorialText.textContent = "All lanterns aligned! Hold the chord...";
+    }
+  }
+
   function selectChoir(choirId) {
     const target = state.choirs.find((c) => c.id === choirId);
     if (!target) return false;
     state.selectedChoirId = target.id;
+    state.tutorial.selectedOnce = true;
+    updateTutorialBanner();
     return true;
   }
 
@@ -112,6 +251,8 @@
     const idx = state.choirs.findIndex((c) => c.id === state.selectedChoirId);
     const nextIdx = idx === -1 ? 0 : (idx + dir + state.choirs.length) % state.choirs.length;
     state.selectedChoirId = state.choirs[nextIdx].id;
+    state.tutorial.selectedOnce = true;
+    updateTutorialBanner();
   }
 
   function findChoirAtPoint(lx, ly) {
@@ -133,6 +274,9 @@
     choir.frozenAtX = choir.x;
     choir.frozenAtY = choir.y;
     choir.freezeStamp = state.time;
+    state.freezeCount++;
+    state.tutorial.frozeOnce = true;
+    updateTutorialBanner();
     return true;
   }
 
@@ -687,8 +831,10 @@
   function update(dt) {
     state.time += dt;
     if (state.screen === "playing") {
+      state.levelElapsed += dt;
       updateChoirs(dt);
       evaluateTargets(dt);
+      updateTutorialBanner();
     }
   }
 
@@ -726,6 +872,15 @@
   function bindMenuEvents() {
     dom.app.classList.add("menu-active");
 
+    dom.btnPlay.addEventListener("click", () => {
+      startLevel(0);
+    });
+    document.querySelectorAll(".btn-select-level").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.level) || 0;
+        startLevel(idx);
+      });
+    });
     dom.btnHowto.addEventListener("click", () => {
       dom.howtoModal.classList.remove("hidden");
     });
