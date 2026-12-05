@@ -413,6 +413,63 @@
     }
   }
 
+  function clientToLogical(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: 0, y: 0 };
+    return {
+      x: ((clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+      y: ((clientY - rect.top) / rect.height) * LOGICAL_HEIGHT
+    };
+  }
+
+  function handleCanvasSelect(clientX, clientY) {
+    if (state.screen !== "playing") return;
+    const pt = clientToLogical(clientX, clientY);
+    const hit = findChoirAtPoint(pt.x, pt.y);
+    if (hit) {
+      selectChoir(hit.id);
+    }
+  }
+
+  function bindMouseAndHudControls() {
+    canvas.addEventListener("click", (e) => {
+      handleCanvasSelect(e.clientX, e.clientY);
+    });
+
+    dom.btnFreezeToggle?.addEventListener("click", () => {
+      toggleFreezeSelected();
+      dom.btnFreezeToggle.blur();
+    });
+
+    dom.btnHudRestart?.addEventListener("click", () => {
+      restartCurrentLevel();
+      dom.btnHudRestart.blur();
+    });
+
+    dom.btnHudPause?.addEventListener("click", () => {
+      togglePause();
+      dom.btnHudPause.blur();
+    });
+
+    dom.btnHudSound?.addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      syncSoundButtons();
+      dom.btnHudSound.blur();
+    });
+  }
+
+  function syncSoundButtons() {
+    if (dom.menuSoundState) {
+      dom.menuSoundState.textContent = state.soundEnabled ? "ON" : "OFF";
+    }
+    if (dom.hudSoundIcon) {
+      dom.hudSoundIcon.textContent = state.soundEnabled ? "🔊" : "🔇";
+    }
+    if (dom.hudSoundText) {
+      dom.hudSoundText.textContent = state.soundEnabled ? "ON" : "OFF";
+    }
+  }
+
   function bindKeyboardControls() {
     window.addEventListener("keydown", (e) => {
       if (e.code === "Space" && state.screen === "playing") {
@@ -1332,7 +1389,7 @@
     });
     dom.btnMenuSound.addEventListener("click", () => {
       state.soundEnabled = !state.soundEnabled;
-      dom.menuSoundState.textContent = state.soundEnabled ? "ON" : "OFF";
+      syncSoundButtons();
     });
   }
 
@@ -1351,7 +1408,9 @@
     initFloatingObjects();
     initMenuLanterns();
     bindMenuEvents();
+    bindMouseAndHudControls();
     bindKeyboardControls();
+    syncSoundButtons();
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     requestAnimationFrame(gameLoop);
