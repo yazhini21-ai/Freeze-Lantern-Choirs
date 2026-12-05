@@ -28,7 +28,10 @@
     tutorialText: document.getElementById("tutorial-text"),
     feedbackToast: document.getElementById("feedback-toast"),
     gameHud: document.getElementById("game-hud"),
-    controlDeck: document.getElementById("control-deck")
+    controlDeck: document.getElementById("control-deck"),
+    hudEnergyPill: document.getElementById("hud-energy-pill"),
+    hudEnergyBar: document.getElementById("hud-energy-bar"),
+    hudEnergyValue: document.getElementById("hud-energy-value")
   };
 
   const LEVELS = [
@@ -282,6 +285,7 @@
     state.blockers = (def.blockers || []).map((b) => ({ ...b }));
     state.selectedChoirId = state.choirs[0] ? state.choirs[0].id : null;
     evaluateTargets(0);
+    updateEnergyHud();
     updateTutorialBanner();
   }
 
@@ -374,6 +378,13 @@
 
   function freezeChoir(choir) {
     if (!choir || choir.frozen) return false;
+    const def = LEVELS[state.currentLevelIndex];
+    if (!state.unlimitedEnergy) {
+      if (state.freezeEnergy <= 0) {
+        return false;
+      }
+      state.freezeEnergy = Math.max(0, state.freezeEnergy - def.freezeCost);
+    }
     choir.frozen = true;
     choir.frozenAtX = choir.x;
     choir.frozenAtY = choir.y;
@@ -381,7 +392,45 @@
     state.freezeCount++;
     state.tutorial.frozeOnce = true;
     updateTutorialBanner();
+    updateEnergyHud();
     return true;
+  }
+
+  function updateEnergy(dt) {
+    if (state.unlimitedEnergy) return;
+    const def = LEVELS[state.currentLevelIndex];
+    const frozenCount = state.choirs.filter((c) => c.frozen).length;
+    if (frozenCount > 0) {
+      state.freezeEnergy = Math.max(0, state.freezeEnergy - frozenCount * def.drainPerSec * dt);
+    }
+    updateEnergyHud();
+
+    const allLit = state.targets.length > 0 && state.targets.every((t) => t.lit);
+    if (!allLit && (state.freezeEnergy <= 0 || (state.freezeEnergy < def.freezeCost && frozenCount === 0))) {
+      unfreezeAllChoirs();
+      onEnergyExhausted();
+    }
+  }
+
+  function onEnergyExhausted() {
+    state.screen = "lose";
+  }
+
+  function updateEnergyHud() {
+    if (!dom.hudEnergyBar || !dom.hudEnergyValue) return;
+    if (state.unlimitedEnergy) {
+      dom.hudEnergyBar.style.width = "100%";
+      dom.hudEnergyValue.textContent = "∞";
+      dom.hudEnergyPill.classList.remove("energy-low", "energy-mid");
+      dom.hudEnergyPill.classList.add("energy-infinite");
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, (state.freezeEnergy / state.maxEnergy) * 100));
+    dom.hudEnergyBar.style.width = `${pct.toFixed(1)}%`;
+    dom.hudEnergyValue.textContent = `${Math.ceil(state.freezeEnergy)}%`;
+    dom.hudEnergyPill.classList.remove("energy-infinite");
+    dom.hudEnergyPill.classList.toggle("energy-low", pct <= 25);
+    dom.hudEnergyPill.classList.toggle("energy-mid", pct > 25 && pct <= 55);
   }
 
   function unfreezeChoir(choir) {
@@ -938,6 +987,7 @@
       state.levelElapsed += dt;
       updateChoirs(dt);
       evaluateTargets(dt);
+      updateEnergy(dt);
       updateTutorialBanner();
     }
   }
