@@ -122,6 +122,15 @@
     return best;
   }
 
+  function freezeChoir(choir) {
+    if (!choir || choir.frozen) return false;
+    choir.frozen = true;
+    choir.frozenAtX = choir.x;
+    choir.frozenAtY = choir.y;
+    choir.freezeStamp = state.time;
+    return true;
+  }
+
   function drawChoirTrack(choir) {
     const isSelected = choir.id === state.selectedChoirId;
     ctx.save();
@@ -420,7 +429,26 @@
       ctx.font = "600 12px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = frozen ? "#a5f3fc" : "#e8efff";
-      ctx.fillText(label, 0, -h * 0.92);
+      ctx.fillText(frozen ? `${label} ❄` : label, 0, -h * 0.92);
+    }
+
+    if (frozen && !isTarget) {
+      // Crystalline ice hexagon halo around frozen choir lantern
+      ctx.save();
+      ctx.strokeStyle = "rgba(165, 243, 252, 0.85)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      const hr = radius * 1.42;
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI / 3) * i + Math.PI / 6;
+        const px = Math.cos(ang) * hr;
+        const py = Math.sin(ang) * hr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
     }
 
     ctx.restore();
