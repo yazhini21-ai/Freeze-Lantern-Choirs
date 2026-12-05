@@ -32,6 +32,7 @@
     dpr: 1,
     soundEnabled: true,
     stars: [],
+    floatingObjects: [],
     menuLanterns: []
   };
 
@@ -58,6 +59,21 @@
       { baseX: 590, baseY: 100, ampX: 35, ampY: 10, speed: 0.65, phase: 2.3, color: "#ffe694", size: 0.85 },
       { baseX: 595, baseY: 615, ampX: 40, ampY: 12, speed: 0.6, phase: 0.9, color: "#64d2ff", size: 0.8 }
     ];
+  }
+
+  function initFloatingObjects() {
+    state.floatingObjects = [];
+    for (let i = 0; i < 24; i++) {
+      state.floatingObjects.push({
+        x: 60 + Math.random() * (LOGICAL_WIDTH - 120),
+        y: 60 + Math.random() * (LOGICAL_HEIGHT - 120),
+        radius: 2 + Math.random() * 4.5,
+        phase: Math.random() * Math.PI * 2,
+        driftSpeed: 0.35 + Math.random() * 0.6,
+        kind: i % 4 === 0 ? "diamond" : "orb",
+        color: i % 3 === 0 ? "#ffe694" : i % 2 === 0 ? "#8be9fd" : "#d8b4fe"
+      });
+    }
   }
 
   function resizeCanvas() {
@@ -101,6 +117,184 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+
+  function drawSanctuaryRoom(t) {
+    // Distant cathedral arches & mystical pillars
+    ctx.save();
+    ctx.strokeStyle = "rgba(130, 170, 255, 0.1)";
+    ctx.lineWidth = 2;
+    const archPositions = [200, 600, 1000];
+    for (const ax of archPositions) {
+      ctx.beginPath();
+      ctx.moveTo(ax - 135, LOGICAL_HEIGHT);
+      ctx.lineTo(ax - 135, 250);
+      ctx.quadraticCurveTo(ax, 65, ax + 135, 250);
+      ctx.lineTo(ax + 135, LOGICAL_HEIGHT);
+      ctx.stroke();
+    }
+
+    // Mystical floor reflection band
+    const floorGrad = ctx.createLinearGradient(0, 620, 0, LOGICAL_HEIGHT);
+    floorGrad.addColorStop(0, "rgba(18, 36, 82, 0)");
+    floorGrad.addColorStop(1, "rgba(26, 52, 114, 0.42)");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, 620, LOGICAL_WIDTH, 100);
+
+    // Subtle harmonic rose-ring in center background
+    ctx.translate(600, 380);
+    ctx.rotate(t * 0.04);
+    ctx.strokeStyle = "rgba(245, 195, 75, 0.08)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 190, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 130, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Magical floating wisps & diamonds
+    for (const obj of state.floatingObjects) {
+      const fx = obj.x + Math.sin(t * obj.driftSpeed + obj.phase) * 14;
+      const fy = obj.y + Math.cos(t * obj.driftSpeed * 0.75 + obj.phase) * 18;
+      const pulse = 0.4 + 0.45 * Math.sin(t * 1.6 + obj.phase);
+
+      ctx.save();
+      ctx.globalAlpha = pulse * 0.65;
+      const glow = ctx.createRadialGradient(fx, fy, 0, fx, fy, obj.radius * 4.5);
+      glow.addColorStop(0, obj.color);
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(fx, fy, obj.radius * 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      if (obj.kind === "diamond") {
+        ctx.translate(fx, fy);
+        ctx.rotate(t * 0.8 + obj.phase);
+        ctx.beginPath();
+        ctx.moveTo(0, -obj.radius * 1.4);
+        ctx.lineTo(obj.radius * 1.1, 0);
+        ctx.lineTo(0, obj.radius * 1.4);
+        ctx.lineTo(-obj.radius * 1.1, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(fx, fy, obj.radius * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawOrnateLantern(opts) {
+    const {
+      x,
+      y,
+      radius = 24,
+      color = "#64d2ff",
+      lit = true,
+      frozen = false,
+      selected = false,
+      isTarget = false,
+      label = ""
+    } = opts;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Outer ambient glow
+    if (lit || frozen) {
+      const glowRadius = radius * (lit ? 2.9 : 2.1);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, glowRadius);
+      if (frozen) {
+        glow.addColorStop(0, "rgba(186, 230, 253, 0.72)");
+        glow.addColorStop(0.45, "rgba(56, 189, 248, 0.34)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        glow.addColorStop(0, "rgba(255, 244, 188, 0.78)");
+        glow.addColorStop(0.38, color + "66");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Selection reticle
+    if (selected) {
+      const pulse = 1 + 0.08 * Math.sin(state.time * 5);
+      ctx.save();
+      ctx.rotate(state.time * 0.9);
+      ctx.strokeStyle = frozen ? "#a5f3fc" : "#ffe694";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 1.65 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lantern brass cap & finial
+    const w = radius * 1.15;
+    const h = radius * 1.45;
+    ctx.fillStyle = frozen ? "#93c5fd" : "#d9a441";
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.42, -h * 0.54);
+    ctx.lineTo(w * 0.42, -h * 0.54);
+    ctx.lineTo(w * 0.25, -h * 0.78);
+    ctx.lineTo(-w * 0.25, -h * 0.78);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lantern glass chamber
+    ctx.fillStyle = lit ? "#122552" : "#0b1430";
+    ctx.strokeStyle = frozen ? "#a5f3fc" : lit ? color : "rgba(154, 186, 255, 0.45)";
+    ctx.lineWidth = isTarget ? 2.6 : 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5, -h * 0.52, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner crystal / flame core
+    if (lit) {
+      const flicker = isTarget ? 1 + 0.06 * Math.sin(state.time * 8 + x) : 1;
+      ctx.fillStyle = frozen ? "#e0f7ff" : "#fff5c8";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * 0.23 * flicker, h * 0.28 * flicker, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = frozen ? "#38bdf8" : color;
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * 0.36, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = "rgba(148, 173, 224, 0.2)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, w * 0.16, h * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bottom base
+    ctx.fillStyle = frozen ? "#7dd3fc" : "#b8872c";
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.38, h * 0.48, w * 0.76, h * 0.14, 3);
+    ctx.fill();
+
+    if (label) {
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = frozen ? "#a5f3fc" : "#e8efff";
+      ctx.fillText(label, 0, -h * 0.92);
+    }
+
+    ctx.restore();
   }
 
   function drawMenuLanterns(t) {
@@ -147,6 +341,7 @@
   function render() {
     beginLogicalDraw();
     drawMidnightBackdrop(state.time);
+    drawSanctuaryRoom(state.time);
     if (state.screen === "menu") {
       drawMenuLanterns(state.time);
     }
@@ -185,6 +380,7 @@
 
   function init() {
     initStars();
+    initFloatingObjects();
     initMenuLanterns();
     bindMenuEvents();
     resizeCanvas();
