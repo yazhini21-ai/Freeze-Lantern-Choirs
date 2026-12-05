@@ -744,3 +744,65 @@ body {
 .transition-overlay.active {
   opacity: 1;
 }
+
+/* ==========================================================================
+   Win, Lose & Pause Screens
+   ========================================================================== */
+
+.win-crest {
+  font-size: 1.5rem;
+  color: var(--gold-bright);
+  margin-bottom: 6px;
+  text-shadow: 0 0 22px rgba(255, 224, 130, 0.85);
+}
+
+.lose-crest {
+  font-size: 1.4rem;
+  color: var(--frost-bright);
+  margin-bottom: 6px;
+  text-shadow: 0 0 18px rgba(125, 211, 252, 0.75);
+}
+
+.win-title {
+  color: #fff3b0;
+}
+
+.lose-title {
+  color: #bae6fd;
+}
+
+.score-box {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(12, 23, 56, 0.82);
+  border: 1px solid rgba(245, 195, 75, 0.32);
+}
+
+.score-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.score-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.score-number {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.score-breakdown {
+  font-size: 0.8rem;
+  color: #cbd8f5;
+  text-align: left;
+  line-height: 1.45;
+}

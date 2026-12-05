@@ -149,7 +149,22 @@
     btnFreezeToggle: document.getElementById("btn-freeze-toggle"),
     freezeBtnIcon: document.getElementById("freeze-btn-icon"),
     freezeBtnLabel: document.getElementById("freeze-btn-label"),
-    transitionOverlay: document.getElementById("transition-overlay")
+    transitionOverlay: document.getElementById("transition-overlay"),
+    pauseScreen: document.getElementById("pause-screen"),
+    winScreen: document.getElementById("win-screen"),
+    loseScreen: document.getElementById("lose-screen"),
+    winMessage: document.getElementById("win-message"),
+    winScoreValue: document.getElementById("win-score-value"),
+    winScoreBreakdown: document.getElementById("win-score-breakdown"),
+    loseReason: document.getElementById("lose-reason"),
+    btnResume: document.getElementById("btn-resume"),
+    btnPauseRestart: document.getElementById("btn-pause-restart"),
+    btnPauseMenu: document.getElementById("btn-pause-menu"),
+    btnNextLevel: document.getElementById("btn-next-level"),
+    btnPlayAgain: document.getElementById("btn-play-again"),
+    btnWinMenu: document.getElementById("btn-win-menu"),
+    btnRetry: document.getElementById("btn-retry"),
+    btnLoseMenu: document.getElementById("btn-lose-menu")
   };
 
   const LEVELS = [
@@ -548,6 +563,106 @@
     updateTutorialBanner();
   }
 
+  function loadBestScore(levelIndex) {
+    try {
+      const val = localStorage.getItem(`flc_best_${levelIndex}`);
+      return val ? Number(val) : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function saveBestScore(levelIndex, score) {
+    try {
+      const prev = loadBestScore(levelIndex);
+      if (score > prev) {
+        localStorage.setItem(`flc_best_${levelIndex}`, String(score));
+      }
+    } catch (_) {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  function refreshLevelSelectionBadges() {
+    for (const lvl of LEVELS) {
+      const el = document.getElementById(`best-score-${lvl.id}`);
+      if (el) {
+        const best = loadBestScore(lvl.id);
+        el.textContent = best > 0 ? `Best: ${best}` : "Best: —";
+      }
+    }
+  }
+
+  function hideAllGameOverlays() {
+    dom.pauseScreen?.classList.add("hidden");
+    dom.winScreen?.classList.add("hidden");
+    dom.loseScreen?.classList.add("hidden");
+  }
+
+  function returnToMainMenu() {
+    clearInputState();
+    hideAllGameOverlays();
+    triggerLevelTransition();
+    state.screen = "menu";
+    dom.app.classList.add("menu-active");
+    dom.gameHud.classList.add("hidden");
+    dom.controlDeck.classList.add("hidden");
+    dom.tutorialBanner.classList.add("hidden");
+    dom.startScreen.classList.remove("hidden");
+    refreshLevelSelectionBadges();
+    resizeCanvas();
+  }
+
+  function triggerWin() {
+    if (state.winTriggered) return;
+    state.winTriggered = true;
+    clearInputState();
+    state.screen = "win";
+
+    const def = LEVELS[state.currentLevelIndex];
+    const litBonus = state.targets.length * 300;
+    const energyBonus = state.unlimitedEnergy ? 250 : Math.round(state.freezeEnergy * 8);
+    const timeBonus = Math.max(50, Math.round(600 - state.levelElapsed * 12));
+    const finalScore = litBonus + energyBonus + timeBonus;
+    state.score = finalScore;
+    saveBestScore(state.currentLevelIndex, finalScore);
+
+    SoundEngine.playVictory();
+    for (const t of state.targets) {
+      spawnParticles(t.x, t.y, "#ffe694", 26, "gold");
+      spawnShockwave(t.x, t.y, "#f5c34b", 96);
+    }
+
+    if (dom.winMessage) dom.winMessage.textContent = def.winMessage;
+    if (dom.winScoreValue) dom.winScoreValue.textContent = String(finalScore);
+    if (dom.winScoreBreakdown) {
+      dom.winScoreBreakdown.textContent =
+        `Lantern Harmony: +${litBonus} · Energy Bonus: +${energyBonus} · Time Bonus: +${timeBonus}`;
+    }
+
+    const hasNext = state.currentLevelIndex + 1 < LEVELS.length;
+    if (dom.btnNextLevel) {
+      dom.btnNextLevel.disabled = !hasNext;
+      dom.btnNextLevel.textContent = hasNext ? "Next Level" : "All Levels Complete";
+    }
+
+    updateHud();
+    dom.tutorialBanner.classList.add("hidden");
+    dom.winScreen?.classList.remove("hidden");
+  }
+
+  function triggerLose(reason) {
+    if (state.screen === "lose" || state.winTriggered) return;
+    clearInputState();
+    state.screen = "lose";
+    SoundEngine.playLose();
+    if (dom.loseReason) {
+      dom.loseReason.textContent = reason;
+    }
+    dom.tutorialBanner.classList.add("hidden");
+    dom.loseScreen?.classList.remove("hidden");
+  }
+
   function buildChoirControlPills() {
     if (!dom.choirSelectors) return;
     dom.choirSelectors.innerHTML = "";
@@ -616,6 +731,7 @@
 
   function startLevel(levelIndex) {
     triggerLevelTransition();
+    hideAllGameOverlays();
     loadLevel(levelIndex);
     state.screen = "playing";
     dom.app.classList.remove("menu-active");
@@ -887,7 +1003,7 @@
   }
 
   function onEnergyExhausted() {
-    state.screen = "lose";
+    triggerLose("Your Freeze Energy ran out before all target lanterns could harmonize.");
   }
 
   function updateEnergyHud() {
@@ -1079,8 +1195,12 @@
       }
     }
 
+    const def = LEVELS[state.currentLevelIndex];
     if (state.targets.length > 0 && litCount === state.targets.length) {
       state.harmonyHoldTimer += dt;
+      if (state.harmonyHoldTimer >= (def.winHoldTime || 0.25)) {
+        triggerWin();
+      }
     } else {
       state.harmonyHoldTimer = 0;
     }
@@ -1670,6 +1790,7 @@
     });
     dom.btnLevels.addEventListener("click", () => {
       SoundEngine.playButton();
+      refreshLevelSelectionBadges();
       dom.levelsModal.classList.remove("hidden");
     });
     dom.btnLevelsClose.addEventListener("click", () => {
@@ -1681,6 +1802,43 @@
       syncSoundButtons();
       SoundEngine.playButton();
     });
+
+    // Pause, Win, Lose modal buttons
+    dom.btnResume?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      togglePause();
+    });
+    dom.btnPauseRestart?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      restartCurrentLevel();
+    });
+    dom.btnPauseMenu?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      returnToMainMenu();
+    });
+    dom.btnNextLevel?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      if (state.currentLevelIndex + 1 < LEVELS.length) {
+        startLevel(state.currentLevelIndex + 1);
+      }
+    });
+    dom.btnPlayAgain?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      restartCurrentLevel();
+    });
+    dom.btnWinMenu?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      returnToMainMenu();
+    });
+    dom.btnRetry?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      restartCurrentLevel();
+    });
+    dom.btnLoseMenu?.addEventListener("click", () => {
+      SoundEngine.playButton();
+      returnToMainMenu();
+    });
+    refreshLevelSelectionBadges();
   }
 
   function gameLoop(timestamp) {
