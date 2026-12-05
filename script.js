@@ -81,6 +81,95 @@
         { id: "t3", x: 630, y: 385, radius: 30, requiredChoirIds: ["c1", "c2"], tolerance: 34, label: "Chorus Heart" }
       ],
       blockers: []
+    },
+    {
+      id: 1,
+      number: 2,
+      name: "The Chorus Challenge",
+      subtitle: "Three rhythms, moving shadow blockers, finite freeze energy.",
+      unlimitedEnergy: false,
+      maxEnergy: 100,
+      freezeCost: 8,
+      drainPerSec: 4.5,
+      winHoldTime: 0.28,
+      winMessage: "Masterful! All three Choirs and the Grand Chorus shine in perfect harmony!",
+      choirs: [
+        {
+          id: "c1",
+          name: "Choir I · Azure",
+          shortName: "Azure",
+          color: "#64d2ff",
+          startX: 250,
+          startY: 105,
+          endX: 950,
+          endY: 105,
+          sweetT: 0.5,
+          period: 4.0,
+          initialPhase: -0.7,
+          rhythmCurve: "harmonic",
+          beamDir: { x: 0, y: 1 }
+        },
+        {
+          id: "c2",
+          name: "Choir II · Violet",
+          shortName: "Violet",
+          color: "#c084fc",
+          startX: 140,
+          startY: 175,
+          endX: 140,
+          endY: 585,
+          sweetT: 0.5,
+          period: 5.2,
+          initialPhase: 1.1,
+          rhythmCurve: "pendulum",
+          beamDir: { x: 1, y: 0 }
+        },
+        {
+          id: "c3",
+          name: "Choir III · Emerald",
+          shortName: "Emerald",
+          color: "#34d399",
+          startX: 245,
+          startY: 625,
+          endX: 965,
+          endY: 625,
+          sweetT: 0.8333,
+          period: 4.7,
+          initialPhase: -1.4,
+          rhythmCurve: "harmonic",
+          beamDir: { x: -1, y: -1 }
+        }
+      ],
+      targets: [
+        { id: "t1", x: 600, y: 225, radius: 22, requiredChoirIds: ["c1"], tolerance: 21, label: "Azure Spire" },
+        { id: "t2", x: 320, y: 380, radius: 22, requiredChoirIds: ["c2"], tolerance: 21, label: "Violet Spire" },
+        { id: "t3", x: 740, y: 520, radius: 22, requiredChoirIds: ["c3"], tolerance: 21, label: "Emerald Spire" },
+        { id: "t4", x: 600, y: 380, radius: 30, requiredChoirIds: ["c1", "c2", "c3"], tolerance: 21, label: "Grand Chorus" }
+      ],
+      blockers: [
+        {
+          id: "b1",
+          startX: 430,
+          startY: 300,
+          endX: 770,
+          endY: 300,
+          width: 92,
+          height: 22,
+          period: 4.6,
+          initialPhase: 0.4
+        },
+        {
+          id: "b2",
+          startX: 460,
+          startY: 250,
+          endX: 460,
+          endY: 510,
+          width: 22,
+          height: 88,
+          period: 5.8,
+          initialPhase: 2.1
+        }
+      ]
     }
   ];
 
@@ -209,7 +298,22 @@
   }
 
   function updateTutorialBanner() {
-    if (state.currentLevelIndex !== 0 || state.screen !== "playing") {
+    if (state.screen !== "playing") {
+      dom.tutorialBanner.classList.add("hidden");
+      return;
+    }
+    if (state.currentLevelIndex === 1) {
+      if (state.levelElapsed < 9) {
+        dom.tutorialBanner.classList.remove("hidden");
+        dom.tutorialBadge.textContent = "CHALLENGE";
+        dom.tutorialText.textContent =
+          "Coordinate all 3 Choirs onto the Grand Chorus! Watch shadow blockers & conserve Freeze Energy.";
+      } else {
+        dom.tutorialBanner.classList.add("hidden");
+      }
+      return;
+    }
+    if (state.currentLevelIndex !== 0) {
       dom.tutorialBanner.classList.add("hidden");
       return;
     }
