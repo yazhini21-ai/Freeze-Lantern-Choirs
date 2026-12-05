@@ -1,0 +1,88 @@
+/* ==========================================================================
+   FREEZE LANTERN CHOIRS - Core Layout & Base Styles
+   ========================================================================== */
+
+:root {
+  --bg-deep: #040817;
+  --bg-mid: #0a1433;
+  --bg-glow: #13224e;
+  --gold-bright: #ffe694;
+  --gold-main: #f5c34b;
+  --gold-dim: #b8872c;
+  --frost-bright: #a5f3fc;
+  --frost-main: #38bdf8;
+  --text-main: #eef4ff;
+  --text-muted: #9eb0d6;
+  --glass-bg: rgba(9, 17, 42, 0.78);
+  --glass-border: rgba(245, 195, 75, 0.28);
+  --shadow-glow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  --font-display: "Georgia", "Palatino Linotype", "Book Antiqua", serif;
+  --font-ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 25%, var(--bg-glow) 0%, var(--bg-mid) 48%, var(--bg-deep) 100%);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  padding: 8px 12px;
+  gap: 8px;
+}
+
+.stage-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: min(100%, calc((100dvh - 140px) * 1.6667));
+  aspect-ratio: 5 / 3;
+  max-height: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(162, 191, 255, 0.2);
+  box-shadow: var(--shadow-glow), inset 0 0 40px rgba(72, 118, 255, 0.08);
+  background: #060d24;
+}
+
+.app-shell.menu-active .canvas-frame {
+  max-width: min(100%, calc((100dvh - 20px) * 1.6667));
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
