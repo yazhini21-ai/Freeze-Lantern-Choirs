@@ -597,6 +597,8 @@
     dom.pauseScreen?.classList.add("hidden");
     dom.winScreen?.classList.add("hidden");
     dom.loseScreen?.classList.add("hidden");
+    state.toastTimer = 0;
+    dom.feedbackToast?.classList.add("hidden");
   }
 
   function returnToMainMenu() {
@@ -648,7 +650,10 @@
 
     updateHud();
     dom.tutorialBanner.classList.add("hidden");
+    state.toastTimer = 0;
+    dom.feedbackToast?.classList.add("hidden");
     dom.winScreen?.classList.remove("hidden");
+    resizeCanvas();
   }
 
   function triggerLose(reason) {
@@ -660,7 +665,10 @@
       dom.loseReason.textContent = reason;
     }
     dom.tutorialBanner.classList.add("hidden");
+    state.toastTimer = 0;
+    dom.feedbackToast?.classList.add("hidden");
     dom.loseScreen?.classList.remove("hidden");
+    resizeCanvas();
   }
 
   function buildChoirControlPills() {
@@ -882,47 +890,65 @@
     });
   }
 
+  function setTutorialVisibility(visible, badgeText, bodyText) {
+    const wasHidden = dom.tutorialBanner.classList.contains("hidden");
+    if (visible) {
+      dom.tutorialBanner.classList.remove("hidden");
+      dom.tutorialBadge.textContent = badgeText;
+      dom.tutorialText.textContent = bodyText;
+      if (wasHidden) resizeCanvas();
+    } else {
+      dom.tutorialBanner.classList.add("hidden");
+      if (!wasHidden) resizeCanvas();
+    }
+  }
+
   function updateTutorialBanner() {
     if (state.screen !== "playing") {
-      dom.tutorialBanner.classList.add("hidden");
+      setTutorialVisibility(false);
       return;
     }
     if (state.currentLevelIndex === 1) {
       if (state.levelElapsed < 9) {
-        dom.tutorialBanner.classList.remove("hidden");
-        dom.tutorialBadge.textContent = "CHALLENGE";
-        dom.tutorialText.textContent =
-          "Coordinate all 3 Choirs onto the Grand Chorus! Watch shadow blockers & conserve Freeze Energy.";
+        setTutorialVisibility(
+          true,
+          "CHALLENGE",
+          "Coordinate all 3 Choirs onto the Grand Chorus! Watch shadow blockers & conserve Freeze Energy."
+        );
       } else {
-        dom.tutorialBanner.classList.add("hidden");
+        setTutorialVisibility(false);
       }
       return;
     }
     if (state.currentLevelIndex !== 0) {
-      dom.tutorialBanner.classList.add("hidden");
+      setTutorialVisibility(false);
       return;
     }
-    dom.tutorialBanner.classList.remove("hidden");
     const frozenAny = state.choirs.some((c) => c.frozen);
     const litCount = state.targets.filter((t) => t.lit).length;
 
     if (!state.tutorial.frozeOnce && !frozenAny) {
       if (!state.tutorial.selectedOnce) {
-        dom.tutorialBadge.textContent = "STEP 1 / 3";
-        dom.tutorialText.textContent =
-          "Click a Choir lantern (or press ← / →) to choose a Choir. Watch Azure's beam sweep across the Azure Shrine.";
+        setTutorialVisibility(
+          true,
+          "STEP 1 / 3",
+          "Click a Choir lantern (or press ← / →) to choose a Choir. Watch Azure's beam sweep across the Azure Shrine."
+        );
       } else {
-        dom.tutorialBadge.textContent = "STEP 2 / 3";
-        dom.tutorialText.textContent =
-          "Wait for Azure's beam to align with the Azure Shrine, then press SPACE (or click FREEZE) to lock it in place!";
+        setTutorialVisibility(
+          true,
+          "STEP 2 / 3",
+          "Wait for Azure's beam to align with the Azure Shrine, then press SPACE (or click FREEZE) to lock it in place!"
+        );
       }
     } else if (litCount < state.targets.length) {
-      dom.tutorialBadge.textContent = "STEP 3 / 3";
-      dom.tutorialText.textContent =
-        "The other Choir keeps moving! Wait for Violet's horizontal beam to cross the Chorus Heart — or freeze it on target too!";
+      setTutorialVisibility(
+        true,
+        "STEP 3 / 3",
+        "The other Choir keeps moving! Wait for Violet's horizontal beam to cross the Chorus Heart — or freeze it on target too!"
+      );
     } else {
-      dom.tutorialBadge.textContent = "HARMONY";
-      dom.tutorialText.textContent = "All lanterns aligned! Hold the chord...";
+      setTutorialVisibility(true, "HARMONY", "All lanterns aligned! Hold the chord...");
     }
   }
 
@@ -1442,16 +1468,24 @@
       const availW = stage.clientWidth;
       const availH = stage.clientHeight;
       if (availW > 0 && availH > 0) {
-        const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
-        let targetW = availW;
-        let targetH = targetW / aspect;
-        if (targetH > availH) {
-          targetH = availH;
-          targetW = targetH * aspect;
+        if (state.screen === "menu") {
+          frame.style.width = `${Math.floor(availW)}px`;
+          frame.style.height = `${Math.floor(availH)}px`;
+          frame.style.maxWidth = "none";
+          frame.style.aspectRatio = "auto";
+        } else {
+          const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT;
+          let targetW = availW;
+          let targetH = targetW / aspect;
+          if (targetH > availH) {
+            targetH = availH;
+            targetW = targetH * aspect;
+          }
+          frame.style.width = `${Math.floor(targetW)}px`;
+          frame.style.height = `${Math.floor(targetH)}px`;
+          frame.style.maxWidth = "none";
+          frame.style.aspectRatio = "5 / 3";
         }
-        frame.style.width = `${Math.floor(targetW)}px`;
-        frame.style.height = `${Math.floor(targetH)}px`;
-        frame.style.maxWidth = "none";
       }
     }
 
@@ -1464,6 +1498,14 @@
   }
 
   function beginLogicalDraw() {
+    if (state.screen === "menu") {
+      // Uniform cover transform so menu lanterns fill any portrait/landscape screen without stretching
+      const scale = Math.max(canvas.width / LOGICAL_WIDTH, canvas.height / LOGICAL_HEIGHT);
+      const offsetX = (canvas.width - LOGICAL_WIDTH * scale) / 2;
+      const offsetY = (canvas.height - LOGICAL_HEIGHT * scale) / 2;
+      ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+      return;
+    }
     const scaleX = canvas.width / LOGICAL_WIDTH;
     const scaleY = canvas.height / LOGICAL_HEIGHT;
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
