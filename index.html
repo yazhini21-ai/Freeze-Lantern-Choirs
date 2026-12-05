@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FREEZE LANTERN CHOIRS</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD (visible during active gameplay) -->
+    <header id="game-hud" class="game-hud hidden" aria-label="Game HUD">
+      <div class="hud-group hud-left">
+        <div class="hud-pill hud-level">
+          <span class="hud-label">Level</span>
+          <span id="hud-level-value" class="hud-value">1 · Learn the Rhythm</span>
+        </div>
+        <div class="hud-pill hud-lit">
+          <span class="hud-label">Lanterns</span>
+          <span id="hud-lit-value" class="hud-value">0 / 3</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="hud-pill hud-selected">
+          <span class="hud-label">Selected Choir</span>
+          <span id="hud-selected-value" class="hud-value">Choir I</span>
+        </div>
+        <div class="hud-pill hud-energy" id="hud-energy-pill">
+          <span class="hud-label">Freeze Energy</span>
+          <div class="energy-bar-wrap" aria-label="Freeze energy meter">
+            <div id="hud-energy-bar" class="energy-bar-fill"></div>
+          </div>
+          <span id="hud-energy-value" class="hud-value">∞</span>
+        </div>
+        <div class="hud-pill hud-score">
+          <span class="hud-label">Score</span>
+          <span id="hud-score-value" class="hud-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-actions">
+        <button id="btn-hud-sound" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+          <span id="hud-sound-icon" aria-hidden="true">🔊</span>
+          <span class="btn-mini-text" id="hud-sound-text">ON</span>
+        </button>
+        <button id="btn-hud-restart" class="icon-btn" type="button" title="Restart Level (R)" aria-label="Restart Level">
+          <span aria-hidden="true">↻</span>
+          <span class="btn-mini-text">Restart</span>
+        </button>
+        <button id="btn-hud-pause" class="icon-btn" type="button" title="Pause Game (ESC)" aria-label="Pause Game">
+          <span aria-hidden="true">⏸</span>
+          <span class="btn-mini-text">Pause</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Interactive Stage -->
+    <main class="stage-container">
+      <div id="canvas-frame" class="canvas-frame">
+        <canvas id="game-canvas" aria-label="Freeze Lantern Choirs Puzzle Canvas"></canvas>
+
+        <!-- Interactive Tutorial / Level Tip Banner -->
+        <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
+          <span class="tutorial-badge" id="tutorial-step-badge">TUTORIAL</span>
+          <p id="tutorial-text" class="tutorial-text"></p>
+        </div>
+
+        <!-- Feedback Toast -->
+        <div id="feedback-toast" class="feedback-toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- Start Screen Overlay -->
+        <section id="start-screen" class="overlay-screen start-screen" aria-label="Main Menu">
+          <div class="menu-card glass-panel">
+            <div class="title-crest" aria-hidden="true">✦ ✦ ✦</div>
+            <h1 class="game-title">FREEZE LANTERN CHOIRS</h1>
+            <p class="game-subtitle">"Every rhythm has a moment. Find yours."</p>
+
+            <div class="menu-buttons">
+              <button id="btn-play" class="btn btn-primary" type="button">Play Game</button>
+              <button id="btn-levels" class="btn btn-secondary" type="button">Level Selection</button>
+              <button id="btn-howto" class="btn btn-secondary" type="button">How to Play</button>
+              <button id="btn-menu-sound" class="btn btn-ghost" type="button">
+                Sound: <span id="menu-sound-state">ON</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- How to Play Modal -->
+        <section id="howto-modal" class="overlay-screen modal-screen hidden" aria-label="How to Play" role="dialog" aria-modal="true">
+          <div class="modal-card glass-panel">
+            <h2 class="modal-title">How to Play</h2>
+            <div class="howto-grid">
+              <div class="howto-item">
+                <h3>1. Observe the Rhythms</h3>
+                <p>Each Lantern Choir glides along its celestial path at its own tempo, projecting a glowing beam of light.</p>
+              </div>
+              <div class="howto-item">
+                <h3>2. Select &amp; Freeze</h3>
+                <p>Click a lantern (or use <strong>← / →</strong>) to select a Choir, then press <strong>Space</strong> or tap <strong>FREEZE</strong> to lock it in place while the others keep moving.</p>
+              </div>
+              <div class="howto-item">
+                <h3>3. Harmonize Targets</h3>
+                <p>Illuminate every Target Lantern simultaneously! Golden Choir Lanterns require multiple beams to cross at once.</p>
+              </div>
+              <div class="howto-item">
+                <h3>4. Watch Energy &amp; Blockers</h3>
+                <p>In Level 2, moving shadow blockers interrupt beams and Freeze Energy drains while choirs are frozen. Time your freezes wisely!</p>
+              </div>
+            </div>
+            <div class="controls-summary">
+              <span><strong>Click / Tap</strong> Select Choir</span>
+              <span><strong>← / →</strong> Cycle Choirs</span>
+              <span><strong>Space</strong> Freeze / Unfreeze</span>
+              <span><strong>R</strong> Restart</span>
+              <span><strong>ESC</strong> Pause</span>
+            </div>
+            <button id="btn-howto-close" class="btn btn-primary" type="button">Back to Menu</button>
+          </div>
+        </section>
+
+        <!-- Level Selection Modal -->
+        <section id="levels-modal" class="overlay-screen modal-screen hidden" aria-label="Level Selection" role="dialog" aria-modal="true">
+          <div class="modal-card glass-panel">
+            <h2 class="modal-title">Select a Sanctuary</h2>
+            <div class="level-cards">
+              <article class="level-card" data-level="0">
+                <div class="level-card-header">
+                  <span class="level-tag">Level 1</span>
+                  <span class="level-badge" id="badge-level-0">Beginner</span>
+                </div>
+                <h3>Learn the Rhythm</h3>
+                <p>Two harmonious choirs, gentle timing, interactive guidance, and unlimited freeze energy.</p>
+                <div class="level-meta">
+                  <span>2 Choirs · 3 Targets</span>
+                  <span id="best-score-0">Best: —</span>
+                </div>
+                <button class="btn btn-primary btn-select-level" data-level="0" type="button">Enter Sanctuary</button>
+              </article>
+
+              <article class="level-card" data-level="1">
+                <div class="level-card-header">
+                  <span class="level-tag">Level 2</span>
+                  <span class="level-badge" id="badge-level-1">Challenge</span>
+                </div>
+                <h3>The Chorus Challenge</h3>
+                <p>Three independent choirs, moving shadow blockers, tighter alignments, and finite freeze energy.</p>
+                <div class="level-meta">
+                  <span>3 Choirs · 4 Targets</span>
+                  <span id="best-score-1">Best: —</span>
+                </div>
+                <button class="btn btn-primary btn-select-level" data-level="1" type="button">Enter Sanctuary</button>
+              </article>
+            </div>
+            <button id="btn-levels-close" class="btn btn-ghost" type="button">Back to Menu</button>
+          </div>
+        </section>
+
+        <!-- Pause Screen -->
+        <section id="pause-screen" class="overlay-screen modal-screen hidden" aria-label="Game Paused" role="dialog" aria-modal="true">
+          <div class="modal-card glass-panel compact-modal">
+            <h2 class="modal-title">Choirs Paused</h2>
+            <p class="modal-subtitle">Take a breath between the notes.</p>
+            <div class="menu-buttons">
+              <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+              <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart</button>
+              <button id="btn-pause-menu" class="btn btn-ghost" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Win Screen -->
+        <section id="win-screen" class="overlay-screen modal-screen hidden" aria-label="Level Complete" role="dialog" aria-modal="true">
+          <div class="modal-card glass-panel compact-modal win-panel">
+            <div class="win-crest" aria-hidden="true">✧ ☀ ✧</div>
+            <h2 class="modal-title win-title">ALL LANTERNS ILLUMINATED!</h2>
+            <p id="win-message" class="modal-subtitle"></p>
+            <div class="score-box">
+              <div class="score-main">
+                <span class="score-label">Completion Score</span>
+                <span id="win-score-value" class="score-number">0</span>
+              </div>
+              <div id="win-score-breakdown" class="score-breakdown"></div>
+            </div>
+            <div class="menu-buttons">
+              <button id="btn-next-level" class="btn btn-primary" type="button">Next Level</button>
+              <button id="btn-play-again" class="btn btn-secondary" type="button">Play Again</button>
+              <button id="btn-win-menu" class="btn btn-ghost" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Lose Screen -->
+        <section id="lose-screen" class="overlay-screen modal-screen hidden" aria-label="Level Failed" role="dialog" aria-modal="true">
+          <div class="modal-card glass-panel compact-modal lose-panel">
+            <div class="lose-crest" aria-hidden="true">❄ ✦ ❄</div>
+            <h2 class="modal-title lose-title">The Choir Faded</h2>
+            <p id="lose-reason" class="modal-subtitle"></p>
+            <div class="menu-buttons">
+              <button id="btn-retry" class="btn btn-primary" type="button">Retry</button>
+              <button id="btn-lose-menu" class="btn btn-ghost" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Transition Curtain -->
+        <div id="transition-overlay" class="transition-overlay" aria-hidden="true"></div>
+      </div>
+    </main>
+
+    <!-- Bottom Interactive Choir Controls & Legend -->
+    <footer id="control-deck" class="control-deck hidden" aria-label="Choir Controls">
+      <div id="choir-selectors" class="choir-selectors" role="group" aria-label="Lantern Choir Systems"></div>
+      <div class="action-controls">
+        <button id="btn-freeze-toggle" class="freeze-action-btn" type="button">
+          <span id="freeze-btn-icon" aria-hidden="true">❄</span>
+          <span id="freeze-btn-label">FREEZE CHOIR</span>
+        </button>
+      </div>
+      <div class="controls-legend" aria-label="Keyboard Controls">
+        <span><kbd>Click</kbd> Select</span>
+        <span><kbd>←</kbd><kbd>→</kbd> Cycle</span>
+        <span><kbd>Space</kbd> Freeze / Unfreeze</span>
+        <span><kbd>R</kbd> Restart</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
