@@ -422,19 +422,27 @@
     };
   }
 
-  function handleCanvasSelect(clientX, clientY) {
+  function handleCanvasSelect(clientX, clientY, isTouch = false) {
     if (state.screen !== "playing") return;
     const pt = clientToLogical(clientX, clientY);
-    const hit = findChoirAtPoint(pt.x, pt.y);
+    const hitRadius = isTouch ? 68 : 48;
+    const hit = findChoirAtPoint(pt.x, pt.y, hitRadius);
     if (hit) {
       selectChoir(hit.id);
     }
   }
 
   function bindMouseAndHudControls() {
-    canvas.addEventListener("click", (e) => {
-      handleCanvasSelect(e.clientX, e.clientY);
-    });
+    if (window.PointerEvent) {
+      canvas.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        handleCanvasSelect(e.clientX, e.clientY, e.pointerType === "touch");
+      });
+    } else {
+      canvas.addEventListener("click", (e) => {
+        handleCanvasSelect(e.clientX, e.clientY, false);
+      });
+    }
 
     dom.btnFreezeToggle?.addEventListener("click", () => {
       toggleFreezeSelected();
@@ -584,9 +592,9 @@
     updateTutorialBanner();
   }
 
-  function findChoirAtPoint(lx, ly) {
+  function findChoirAtPoint(lx, ly, maxDist = 48) {
     let best = null;
-    let bestDist = 48;
+    let bestDist = maxDist;
     for (const choir of state.choirs) {
       const dist = Math.hypot(lx - choir.x, ly - choir.y);
       if (dist <= bestDist) {
