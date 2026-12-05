@@ -35,7 +35,12 @@
     floatingObjects: [],
     menuLanterns: [],
     choirs: [],
-    selectedChoirId: null
+    targets: [],
+    blockers: [],
+    beams: new Map(),
+    selectedChoirId: null,
+    harmonyHoldTimer: 0,
+    winTriggered: false
   };
 
   function createChoirSystem(cfg) {
@@ -154,6 +159,169 @@
 
   function toggleFreezeSelected() {
     return toggleFreezeChoir(getSelectedChoir());
+  }
+
+  function distancePointToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    const projX = x1 + t * dx;
+    const projY = y1 + t * dy;
+    return Math.hypot(px - projX, py - projY);
+  }
+
+  function computeRoomRayLength(ox, oy, dx, dy) {
+    let minT = 1400;
+    if (dx > 1e-6) minT = Math.min(minT, (LOGICAL_WIDTH - 24 - ox) / dx);
+    if (dx < -1e-6) minT = Math.min(minT, (24 - ox) / dx);
+    if (dy > 1e-6) minT = Math.min(minT, (LOGICAL_HEIGHT - 24 - oy) / dy);
+    if (dy < -1e-6) minT = Math.min(minT, (24 - oy) / dy);
+    return Math.max(0, minT);
+  }
+
+  function computeChoirBeam(choir) {
+    const len = Math.hypot(choir.beamDir.x, choir.beamDir.y) || 1;
+    const dx = choir.beamDir.x / len;
+    const dy = choir.beamDir.y / len;
+    const maxLen = computeRoomRayLength(choir.x, choir.y, dx, dy);
+    return {
+      choirId: choir.id,
+      startX: choir.x,
+      startY: choir.y,
+      endX: choir.x + dx * maxLen,
+      endY: choir.y + dy * maxLen,
+      dirX: dx,
+      dirY: dy,
+      length: maxLen,
+      hitBlocker: false
+    };
+  }
+
+  function evaluateTargets(dt) {
+    state.beams.clear();
+    for (const choir of state.choirs) {
+      state.beams.set(choir.id, computeChoirBeam(choir));
+    }
+
+    let litCount = 0;
+    for (const target of state.targets) {
+      const wasLit = target.lit;
+      let aligned = true;
+      for (const reqId of target.requiredChoirIds) {
+        const beam = state.beams.get(reqId);
+        if (!beam) {
+          aligned = false;
+          break;
+        }
+        const dist = distancePointToSegment(
+          target.x,
+          target.y,
+          beam.startX,
+          beam.startY,
+          beam.endX,
+          beam.endY
+        );
+        if (dist > target.tolerance) {
+          aligned = false;
+          break;
+        }
+      }
+
+      target.lit = aligned;
+      if (aligned) litCount++;
+
+      if (!wasLit && aligned) {
+        target.pulseTimer = 0.65;
+        onTargetActivated(target);
+      }
+      if (target.pulseTimer > 0) {
+        target.pulseTimer = Math.max(0, target.pulseTimer - dt);
+      }
+    }
+
+    if (state.targets.length > 0 && litCount === state.targets.length) {
+      state.harmonyHoldTimer += dt;
+    } else {
+      state.harmonyHoldTimer = 0;
+    }
+  }
+
+  function onTargetActivated() {
+    // Hooked by audio & particle systems in later milestones
+  }
+
+  function drawChoirBeam(choir, beam) {
+    if (!beam) return;
+    ctx.save();
+    ctx.lineCap = "round";
+
+    // Soft outer beam aura
+    ctx.strokeStyle = choir.frozen ? "rgba(165, 243, 252, 0.25)" : choir.color + "38";
+    ctx.lineWidth = choir.frozen ? 18 : 22;
+    ctx.beginPath();
+    ctx.moveTo(beam.startX, beam.startY);
+    ctx.lineTo(beam.endX, beam.endY);
+    ctx.stroke();
+
+    // Inner bright core
+    ctx.strokeStyle = choir.frozen ? "rgba(224, 247, 255, 0.85)" : choir.color + "cc";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(beam.startX, beam.startY);
+    ctx.lineTo(beam.endX, beam.endY);
+    ctx.stroke();
+
+    // Center white-gold filament
+    ctx.strokeStyle = "#fff9df";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(beam.startX, beam.startY);
+    ctx.lineTo(beam.endX, beam.endY);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawTargetLantern(target) {
+    ctx.save();
+    // Receptor alignment ring showing required choir colors
+    const reqCount = target.requiredChoirIds.length;
+    const ringRadius = target.radius + 14;
+    for (let i = 0; i < reqCount; i++) {
+      const choir = state.choirs.find((c) => c.id === target.requiredChoirIds[i]);
+      const segColor = choir ? choir.color : "#f5c34b";
+      const a0 = (Math.PI * 2 * i) / reqCount - Math.PI / 2;
+      const a1 = (Math.PI * 2 * (i + 1)) / reqCount - Math.PI / 2 - 0.14;
+      ctx.strokeStyle = target.lit ? "#ffe694" : segColor + "aa";
+      ctx.lineWidth = target.lit ? 3.5 : 2.5;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, ringRadius, a0, a1);
+      ctx.stroke();
+    }
+
+    if (target.pulseTimer > 0) {
+      const progress = 1 - target.pulseTimer / 0.65;
+      ctx.strokeStyle = `rgba(255, 230, 148, ${1 - progress})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, ringRadius + progress * 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    drawOrnateLantern({
+      x: target.x,
+      y: target.y,
+      radius: target.radius,
+      color: "#f5c34b",
+      lit: target.lit,
+      frozen: false,
+      selected: false,
+      isTarget: true,
+      label: target.label || ""
+    });
   }
 
   function drawChoirTrack(choir) {
@@ -520,6 +688,7 @@
     state.time += dt;
     if (state.screen === "playing") {
       updateChoirs(dt);
+      evaluateTargets(dt);
     }
   }
 
@@ -532,6 +701,14 @@
     } else if (state.screen === "playing" || state.screen === "paused" || state.screen === "win" || state.screen === "lose") {
       for (const choir of state.choirs) {
         drawChoirTrack(choir);
+      }
+      for (const choir of state.choirs) {
+        drawChoirBeam(choir, state.beams.get(choir.id));
+      }
+      for (const target of state.targets) {
+        drawTargetLantern(target);
+      }
+      for (const choir of state.choirs) {
         drawOrnateLantern({
           x: choir.x,
           y: choir.y,
