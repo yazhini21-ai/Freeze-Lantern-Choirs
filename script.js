@@ -34,16 +34,61 @@
     stars: [],
     floatingObjects: [],
     menuLanterns: [],
-    choirs: []
+    choirs: [],
+    selectedChoirId: null
   };
 
+  function createChoirSystem(cfg) {
+    const period = cfg.period || 4.0;
+    const choir = {
+      id: cfg.id,
+      name: cfg.name,
+      shortName: cfg.shortName,
+      color: cfg.color,
+      startX: cfg.startX,
+      startY: cfg.startY,
+      endX: cfg.endX,
+      endY: cfg.endY,
+      arcAmp: cfg.arcAmp || 0,
+      sweetT: cfg.sweetT,
+      period,
+      angularSpeed: (Math.PI * 2) / period,
+      phase: cfg.initialPhase || 0,
+      rhythmCurve: cfg.rhythmCurve || "harmonic",
+      beamDir: cfg.beamDir || { x: 0, y: 1 },
+      frozen: false,
+      localTime: 0,
+      x: cfg.startX,
+      y: cfg.startY
+    };
+    evaluateChoirPosition(choir);
+    return choir;
+  }
+
   function evaluateChoirPosition(choir) {
-    const t = 0.5 + 0.5 * Math.sin(choir.phase);
+    let t;
+    if (choir.rhythmCurve === "pendulum") {
+      // Smooth pendulum dwell at endpoints
+      const s = Math.sin(choir.phase);
+      t = 0.5 + 0.5 * Math.sin((s * Math.PI) / 2);
+    } else {
+      t = 0.5 + 0.5 * Math.sin(choir.phase);
+    }
     const x = choir.startX + (choir.endX - choir.startX) * t;
     const y = choir.startY + (choir.endY - choir.startY) * t;
     const arcLift = choir.arcAmp ? Math.sin(t * Math.PI) * choir.arcAmp : 0;
+    choir.t = t;
     choir.x = x;
     choir.y = y + arcLift;
+  }
+
+  function updateChoirs(dt) {
+    for (const choir of state.choirs) {
+      if (choir.frozen) continue;
+      choir.localTime += dt;
+      choir.phase += choir.angularSpeed * dt;
+      evaluateChoirPosition(choir);
+    }
   }
 
   function drawChoirTrack(choir) {
@@ -389,10 +434,7 @@
   function update(dt) {
     state.time += dt;
     if (state.screen === "playing") {
-      for (const choir of state.choirs) {
-        choir.phase += choir.angularSpeed * dt;
-        evaluateChoirPosition(choir);
-      }
+      updateChoirs(dt);
     }
   }
 
