@@ -31,7 +31,20 @@
     controlDeck: document.getElementById("control-deck"),
     hudEnergyPill: document.getElementById("hud-energy-pill"),
     hudEnergyBar: document.getElementById("hud-energy-bar"),
-    hudEnergyValue: document.getElementById("hud-energy-value")
+    hudEnergyValue: document.getElementById("hud-energy-value"),
+    hudLevelValue: document.getElementById("hud-level-value"),
+    hudLitValue: document.getElementById("hud-lit-value"),
+    hudSelectedValue: document.getElementById("hud-selected-value"),
+    hudScoreValue: document.getElementById("hud-score-value"),
+    btnHudSound: document.getElementById("btn-hud-sound"),
+    hudSoundIcon: document.getElementById("hud-sound-icon"),
+    hudSoundText: document.getElementById("hud-sound-text"),
+    btnHudRestart: document.getElementById("btn-hud-restart"),
+    btnHudPause: document.getElementById("btn-hud-pause"),
+    choirSelectors: document.getElementById("choir-selectors"),
+    btnFreezeToggle: document.getElementById("btn-freeze-toggle"),
+    freezeBtnIcon: document.getElementById("freeze-btn-icon"),
+    freezeBtnLabel: document.getElementById("freeze-btn-label")
   };
 
   const LEVELS = [
@@ -294,9 +307,77 @@
       return blocker;
     });
     state.selectedChoirId = state.choirs[0] ? state.choirs[0].id : null;
+    buildChoirControlPills();
     evaluateTargets(0);
     updateEnergyHud();
+    updateHud();
     updateTutorialBanner();
+  }
+
+  function buildChoirControlPills() {
+    if (!dom.choirSelectors) return;
+    dom.choirSelectors.innerHTML = "";
+    for (const choir of state.choirs) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choir-pill";
+      btn.dataset.choirId = choir.id;
+      btn.innerHTML = `
+        <span class="choir-dot" style="background:${choir.color}; box-shadow: 0 0 10px ${choir.color};"></span>
+        <span class="choir-pill-name">${choir.shortName}</span>
+        <span class="choir-status-tag">MOVING</span>
+      `;
+      btn.addEventListener("click", () => {
+        selectChoir(choir.id);
+        btn.blur();
+      });
+      dom.choirSelectors.appendChild(btn);
+    }
+  }
+
+  function computeLiveScore() {
+    const litCount = state.targets.filter((t) => t.lit).length;
+    const baseLit = litCount * 250;
+    const energyBonus = state.unlimitedEnergy ? 200 : Math.round(state.freezeEnergy * 6);
+    const timeBonus = Math.max(0, Math.round(500 - state.levelElapsed * 10));
+    return baseLit + energyBonus + timeBonus;
+  }
+
+  function updateHud() {
+    const def = LEVELS[state.currentLevelIndex];
+    if (dom.hudLevelValue && def) {
+      dom.hudLevelValue.textContent = `${def.number} · ${def.name}`;
+    }
+    const litCount = state.targets.filter((t) => t.lit).length;
+    if (dom.hudLitValue) {
+      dom.hudLitValue.textContent = `${litCount} / ${state.targets.length}`;
+    }
+    const selected = getSelectedChoir();
+    if (dom.hudSelectedValue) {
+      dom.hudSelectedValue.textContent = selected ? selected.name : "None";
+    }
+    if (dom.hudScoreValue) {
+      state.score = computeLiveScore();
+      dom.hudScoreValue.textContent = String(state.score);
+    }
+    if (dom.btnFreezeToggle && selected) {
+      dom.btnFreezeToggle.classList.toggle("is-frozen", selected.frozen);
+      dom.freezeBtnIcon.textContent = selected.frozen ? "🔥" : "❄";
+      dom.freezeBtnLabel.textContent = selected.frozen ? `UNFREEZE ${selected.shortName.toUpperCase()}` : `FREEZE ${selected.shortName.toUpperCase()}`;
+    }
+    if (dom.choirSelectors) {
+      const pills = dom.choirSelectors.querySelectorAll(".choir-pill");
+      pills.forEach((pill) => {
+        const choir = state.choirs.find((c) => c.id === pill.dataset.choirId);
+        if (!choir) return;
+        pill.classList.toggle("selected", choir.id === state.selectedChoirId);
+        pill.classList.toggle("frozen", choir.frozen);
+        const tag = pill.querySelector(".choir-status-tag");
+        if (tag) {
+          tag.textContent = choir.frozen ? "FROZEN ❄" : "MOVING";
+        }
+      });
+    }
   }
 
   function startLevel(levelIndex) {
@@ -360,6 +441,7 @@
     if (!target) return false;
     state.selectedChoirId = target.id;
     state.tutorial.selectedOnce = true;
+    updateHud();
     updateTutorialBanner();
     return true;
   }
@@ -370,6 +452,7 @@
     const nextIdx = idx === -1 ? 0 : (idx + dir + state.choirs.length) % state.choirs.length;
     state.selectedChoirId = state.choirs[nextIdx].id;
     state.tutorial.selectedOnce = true;
+    updateHud();
     updateTutorialBanner();
   }
 
@@ -1113,6 +1196,7 @@
       updateBlockers(dt);
       evaluateTargets(dt);
       updateEnergy(dt);
+      updateHud();
       updateTutorialBanner();
     }
   }
