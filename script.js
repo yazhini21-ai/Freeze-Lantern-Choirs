@@ -91,10 +91,42 @@
     }
   }
 
+  function getSelectedChoir() {
+    return state.choirs.find((c) => c.id === state.selectedChoirId) || null;
+  }
+
+  function selectChoir(choirId) {
+    const target = state.choirs.find((c) => c.id === choirId);
+    if (!target) return false;
+    state.selectedChoirId = target.id;
+    return true;
+  }
+
+  function cycleSelectedChoir(dir) {
+    if (!state.choirs.length) return;
+    const idx = state.choirs.findIndex((c) => c.id === state.selectedChoirId);
+    const nextIdx = idx === -1 ? 0 : (idx + dir + state.choirs.length) % state.choirs.length;
+    state.selectedChoirId = state.choirs[nextIdx].id;
+  }
+
+  function findChoirAtPoint(lx, ly) {
+    let best = null;
+    let bestDist = 48;
+    for (const choir of state.choirs) {
+      const dist = Math.hypot(lx - choir.x, ly - choir.y);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = choir;
+      }
+    }
+    return best;
+  }
+
   function drawChoirTrack(choir) {
+    const isSelected = choir.id === state.selectedChoirId;
     ctx.save();
-    ctx.strokeStyle = choir.color + "44";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = isSelected ? choir.color + "aa" : choir.color + "44";
+    ctx.lineWidth = isSelected ? 4 : 3;
     ctx.lineCap = "round";
     ctx.beginPath();
     if (choir.arcAmp) {
